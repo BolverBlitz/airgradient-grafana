@@ -1,5 +1,6 @@
-Server/node_modules/*
 Server/.env
+Server/airgradient-server
+Server/airgradient-server.exe
 *.DS_Store
 build
 .vscode
