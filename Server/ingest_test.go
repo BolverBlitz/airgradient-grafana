@@ -16,11 +16,14 @@ import (
 func TestSensorIngest(t *testing.T) {
 	const measurement = `{"wifi":-43,"rco2":1347,"pm02":0,"tvoc_index":97,"nox_index":1,"atmp":21.30,"rhum":41}`
 	const point = "airgradient,host=429fd wifi=-43,rco2=1347,pm02=0,tvoc_index=97,nox_index=1,atmp=21.3,rhum=41"
+	const withoutPM = `{"wifi":-57,"rco2":1436,"tvoc_index":0,"nox_index":0,"atmp":17.60,"rhum":52}`
+	const pointWithoutPM = "airgradient,host=429fd wifi=-57,rco2=1436,tvoc_index=0,nox_index=0,atmp=17.6,rhum=52"
+	wantPoints := []string{point, pointWithoutPM, point}
 	var writeCount atomic.Int32
 	var influxStatus atomic.Int32
 	influxStatus.Store(http.StatusNoContent)
 	influx := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
-		writeCount.Add(1)
+		writeIndex := int(writeCount.Add(1)) - 1
 		if r.Method != http.MethodPost || r.URL.Path != "/api/v2/write" {
 			t.Errorf("unexpected InfluxDB request: %s %s", r.Method, r.URL.Path)
 		}
@@ -32,7 +35,7 @@ func TestSensorIngest(t *testing.T) {
 			t.Error("InfluxDB token was not sent")
 		}
 		actual, err := io.ReadAll(r.Body)
-		if err != nil || string(actual) != point {
+		if err != nil || writeIndex >= len(wantPoints) || string(actual) != wantPoints[writeIndex] {
 			t.Errorf("InfluxDB body = %q, err = %v", actual, err)
 		}
 		w.WriteHeader(int(influxStatus.Load()))
@@ -83,6 +86,8 @@ func TestSensorIngest(t *testing.T) {
 	}
 
 	post(`{"rco2":1347}`, http.StatusBadRequest)
+	post(`{"wifi":-57,"atmp":17.6,"pm02":null}`, http.StatusBadRequest)
+	post(`{"wifi":-57,"atmp":17.6,"unexpected":0}`, http.StatusBadRequest)
 	post(measurement+strings.Repeat(" ", 4096), http.StatusRequestEntityTooLarge)
 	if writeCount.Load() != 0 {
 		t.Fatal("a rejected request reached InfluxDB")
@@ -90,9 +95,10 @@ func TestSensorIngest(t *testing.T) {
 	if body := post(measurement, http.StatusOK); body != "ok" {
 		t.Fatalf("successful request returned %q", body)
 	}
+	post(withoutPM, http.StatusOK)
 	influxStatus.Store(http.StatusUnauthorized)
 	post(measurement, http.StatusBadGateway)
-	if count := writeCount.Load(); count != 2 {
-		t.Errorf("InfluxDB write count = %d, want 2", count)
+	if count := writeCount.Load(); count != int32(len(wantPoints)) {
+		t.Errorf("InfluxDB write count = %d, want %d", count, len(wantPoints))
 	}
 }

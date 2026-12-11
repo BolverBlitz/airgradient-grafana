@@ -16,14 +16,15 @@ import (
 var sensorFields = []struct {
 	name     string
 	min, max float64
+	required bool
 }{
-	{"wifi", -1024, 0},
-	{"rco2", 0, 100000},
-	{"pm02", 0, 100000},
-	{"tvoc_index", 0, 100000},
-	{"nox_index", 0, 100000},
-	{"atmp", -60, 100000},
-	{"rhum", 0, 200},
+	{"wifi", -1024, 0, true},
+	{"rco2", 0, 100000, false},
+	{"pm02", 0, 100000, false},
+	{"tvoc_index", 0, 100000, false},
+	{"nox_index", 0, 100000, false},
+	{"atmp", -60, 100000, true},
+	{"rhum", 0, 200, false},
 }
 
 var tagEscaper = strings.NewReplacer("\\", "\\\\", ",", "\\,", "=", "\\=", " ", "\\ ")
@@ -90,7 +91,10 @@ func readFields(body io.Reader) (string, error) {
 	}
 	fields := make([]string, 0, len(sensorFields))
 	for _, field := range sensorFields {
-		number := values[field.name]
+		number, present := values[field.name]
+		if !present && !field.required {
+			continue
+		}
 		if number == nil {
 			return "", fmt.Errorf("missing numeric field %q", field.name)
 		}
@@ -100,7 +104,7 @@ func readFields(body io.Reader) (string, error) {
 		}
 		fields = append(fields, field.name+"="+strconv.FormatFloat(value, 'g', -1, 64))
 	}
-	if len(values) != len(sensorFields) {
+	if len(values) != len(fields) {
 		return "", errors.New("measurement contains unknown fields")
 	}
 	return strings.Join(fields, ","), nil

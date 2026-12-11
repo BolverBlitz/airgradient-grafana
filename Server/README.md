@@ -32,3 +32,5 @@ The server reads the file on each request. It records new IDs as `false` and
 returns `403 Device not allowed` until an operator approves the ID. A successful
 InfluxDB write returns `200 OK` with the body `ok`. The process logs rejected
 devices, invalid measurements, InfluxDB failures, and successful writes to stderr.
+The 3.7 sketch always sends `wifi` and `atmp`. The receiver stores the other
+measurement fields when present and leaves missing readings absent in InfluxDB.
